@@ -9,6 +9,7 @@
 */
 
 using System;
+using System.Threading;
 using Microsoft.Extensions.Logging;
 using OpenHardwareMonitor.Collections;
 using OpenHardwareMonitorLib;
@@ -53,18 +54,48 @@ public abstract class Hardware : IHardware, IDisposable
         get;
     }
 
+    private static SynchronizationContext _eventContext;
+    private static int _eventThreadId;
+
+    /// <summary>
+    /// The context <see cref="SensorAdded"/> and <see cref="SensorRemoved"/>
+    /// are raised on. A program with a user interface that calls
+    /// <see cref="Update"/> on another thread sets this on its UI thread, so
+    /// that the listeners may change the interface. Null, the default, raises
+    /// the events on the thread that found the change. Set it on the thread
+    /// the context belongs to.
+    /// </summary>
+    public static SynchronizationContext EventContext
+    {
+        get { return _eventContext; }
+        set
+        {
+            _eventThreadId = Environment.CurrentManagedThreadId;
+            _eventContext = value;
+        }
+    }
+
+    // Raises at once on the context's own thread, otherwise queues the event
+    // for it without waiting, so a caller holding a lock cannot deadlock.
+    private static void Raise(Action raise)
+    {
+        SynchronizationContext context = _eventContext;
+        if (context == null || Environment.CurrentManagedThreadId == _eventThreadId)
+            raise();
+        else
+            context.Post(_ => raise(), null);
+    }
+
     protected virtual void ActivateSensor(ISensor sensor)
     {
         if (_active.Add(sensor))
-            if (SensorAdded != null)
-                SensorAdded(sensor);
+            Raise(() => SensorAdded?.Invoke(sensor));
     }
 
     protected virtual void DeactivateSensor(ISensor sensor)
     {
         if (_active.Remove(sensor))
-            if (SensorRemoved != null)
-                SensorRemoved(sensor);
+            Raise(() => SensorRemoved?.Invoke(sensor));
     }
 
     public string Name
