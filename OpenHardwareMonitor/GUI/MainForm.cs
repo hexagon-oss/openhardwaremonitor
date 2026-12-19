@@ -19,6 +19,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Aga.Controls.Tree;
@@ -86,6 +87,10 @@ namespace OpenHardwareMonitor.GUI
         public MainForm()
         {
             InitializeComponent();
+
+            // The sensors are updated on a thread pool thread (timer_Tick), the
+            // tree, tray icons and gadget may only change on this one.
+            Hardware.Hardware.EventContext = SynchronizationContext.Current;
 
             // check if the OpenHardwareMonitorLib assembly has the correct version
             if (Assembly.GetAssembly(typeof(Computer)).GetName().Version !=
